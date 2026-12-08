@@ -17,7 +17,7 @@ SentinelMesh protects enterprise AI copilots from **indirect prompt injection** 
    - **Layer 1 (Deterministic Systems Core — Go Proxy + OPA + Docker `internal: true`)**: Intercepts streaming JSON-RPC/SSE traffic byte-by-byte (`io.Pipe` + sliding-window overlap), enforces OPA Rego least-privilege & EU AI Act Art. 14 human approval, catches raw/Base64/Hex/Unicode-homoglyph German IBANs (ISO 7064 mod-97) & `Steuernummern`, isolates MCP tool containers with zero internet egress, and writes a tamper-evident **SHA-256 hash-chained audit log** (EU AI Act Art. 12).
    - **Layer 2 (Empirical ML Research — Hidden-State Probe)**: Runs natively on your Apple Silicon Mac (**PyTorch MPS / MLX**) to hook intermediate transformer residual-stream layers (`Qwen2.5-3B-Instruct` / `Llama-3.2-3B-Instruct`) and test honestly—tracked in MLflow—whether linear/MLP activation probes beat or complement Regex, ProtectAI DeBERTa-v3, and a 3B LLM-as-a-Judge.
 
-> Looking for deep architectural tradeoffs, math, Mermaid diagrams, and benchmark design? Read **[docs/CASE_STUDY.md](docs/CASE_STUDY.md)** and **[BENCHMARKS.md](BENCHMARKS.md)**.
+> Looking for the full human-readable engineering blog series, tradeoffs, Mermaid diagrams, and milestone roadmap? Start at **[case-study/index.md](case-study/index.md)** and **[BENCHMARKS.md](BENCHMARKS.md)**.
 
 ---
 

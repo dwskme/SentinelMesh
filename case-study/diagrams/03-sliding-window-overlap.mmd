@@ -1,0 +1,7 @@
+flowchart LR
+    C1["Chunk 1 (4096 B)<br/>...ends with 'DE89 3704'"] --> T1["Retain 128 B Tail"]
+    C2["Chunk 2 (4096 B)<br/>starts with '0044 0532 0130 00'..."] --> W2["Sliding Window W2<br/>Tail(128 B) + Chunk 2"]
+    T1 --> W2
+    W2 --> Scan["NFKC + Base64 + Hex + Mod-97 Check"]
+    Scan -- "Match Found" --> Abort["Cancel io.Pipe Context (403 Block)"]
+    Scan -- "Clean" --> Pass["Stream Chunk 2 Immediately (< 1.5 ms)"]

@@ -1,0 +1,6 @@
+flowchart LR
+    Prompt["Ticket #4821 Tokens"] --> L0["Layer 0..17<br/>Syntax & Surface Text"]
+    L0 --> L24["Layer 24 Residual Stream (h_24)<br/>Intent & Override Signal"]
+    L24 --> L35["Layer 25..35<br/>Next-Token Generation"]
+    L24 -- "register_forward_hook<br/>(< 0.2 ms amortized)" --> Linear["Linear / MLP Probe<br/>P(injection | h_24)"]
+    Prompt -. "Separate 250 ms call" .-> Judge["3B LLM-as-a-Judge Baseline"]
