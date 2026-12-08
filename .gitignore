@@ -1,0 +1,53 @@
+# OS & Editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Go
+proxy/bin/
+proxy/*.exe
+proxy/*.test
+proxy/*.out
+coverage.out
+
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# MLflow, Models & Local Data
+mlruns/
+mlartifacts/
+*.safetensors
+*.gguf
+*.pt
+*.pth
+*.bin
+probe/data/raw/
+probe/data/activations/
+probe/artifacts/
+
+# Audit Logs (runtime generated)
+*.jsonl
+audit-data/
+
+# Node / Next.js UI
+ui/node_modules/
+ui/.next/
+ui/out/
+ui/.turbo/
+*.tsbuildinfo

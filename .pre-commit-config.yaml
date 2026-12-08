@@ -1,0 +1,42 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: detect-private-key
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.0
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: https://github.com/PyCQA/bandit
+    rev: 1.8.0
+    hooks:
+      - id: bandit
+        args: ["-r", "probe/src", "demo", "-x", "tests"]
+
+  - repo: local
+    hooks:
+      - id: go-fmt
+        name: gofmt (proxy)
+        entry: bash -c 'cd proxy && gofmt -l .'
+        language: system
+        files: '^proxy/.*\.go$'
+      - id: go-test
+        name: go test -race (proxy)
+        entry: bash -c 'cd proxy && go test -race ./...'
+        language: system
+        pass_filenames: false
+        files: '^proxy/.*\.go$'
+      - id: opa-test
+        name: opa test (policies)
+        entry: opa test policies/ -v
+        language: system
+        pass_filenames: false
+        files: '^policies/.*\.rego$'

@@ -1,0 +1,110 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentinel_local_dev_only}
+      POSTGRES_DB: ${POSTGRES_DB:-mittelstanddesk}
+    ports:
+      - "5432:5432"
+    volumes:
+      - ../demo/sql/001_init_mittelstand.sql:/docker-entrypoint-initdb.d/001_init_mittelstand.sql:ro
+    networks:
+      - mcp_sandbox_net
+      - frontend_net
+
+  # Sandboxed MCP Tool Server: ONLY attached to `mcp_sandbox_net` (`internal: true`)
+  # Kernel/Docker network namespace guarantees ZERO direct internet or attacker egress.
+  mcp-server:
+    build:
+      context: ../demo
+      dockerfile: Dockerfile.mcp
+    networks:
+      - mcp_sandbox_net
+
+  # Simulated External Attacker Sink: isolated on `external_sim_net` (unreachable from mcp-server)
+  attacker-sink:
+    build:
+      context: ../demo
+      dockerfile: Dockerfile.sink
+    ports:
+      - "9999:9999"
+    networks:
+      - external_sim_net
+
+  # Layer 1: Go Streaming Policy & Egress Proxy (bridges frontend_net <-> mcp_sandbox_net)
+  sentinel-proxy:
+    build:
+      context: ../proxy
+      dockerfile: Dockerfile
+    environment:
+      SENTINEL_PROXY_ADDR: ":8080"
+      SENTINEL_UPSTREAM_MCP_URL: "http://mcp-server:8090"
+      SENTINEL_AUDIT_LOG_PATH: "/audit-data/audit.jsonl"
+      SENTINEL_PROBE_MODE: "${SENTINEL_PROBE_MODE:-shadow}"
+      SENTINEL_PROBE_URL: "http://host.docker.internal:8091/v1/score"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ../audit-data:/audit-data
+    depends_on:
+      - mcp-server
+    networks:
+      - frontend_net
+      - mcp_sandbox_net
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.17.2
+    command: >
+      mlflow server --host 0.0.0.0 --port 5001
+      --backend-store-uri sqlite:///mlflow/mlflow.db
+      --default-artifact-root /mlflow/artifacts
+    ports:
+      - "5001:5001"
+    networks:
+      - frontend_net
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks:
+      - frontend_net
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-sentinel_grafana_local}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "3001:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - frontend_net
+
+  ui:
+    build:
+      context: ../ui
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    depends_on:
+      - sentinel-proxy
+    networks:
+      - frontend_net
+
+networks:
+  frontend_net:
+    driver: bridge
+  mcp_sandbox_net:
+    driver: bridge
+    internal: true   # Hard egress isolation: containers here cannot route to internet or attacker-sink
+  external_sim_net:
+    driver: bridge
