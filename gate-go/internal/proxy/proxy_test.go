@@ -122,3 +122,44 @@ func TestStreamStopsEarlyOnMatch(t *testing.T) {
 		t.Fatalf("read %d bytes before blocking, expected at most %d", cr.count, maxRead)
 	}
 }
+
+// An oversized body must be refused, not buffered in full.
+func TestOversizedBodyIsBlocked(t *testing.T) {
+	tool, received := newFakeTool(t)
+	h := NewHandler(tool.URL)
+
+	body := strings.Repeat("A", maxBodyBytes+1)
+	req := httptest.NewRequest(http.MethodPost, "/proxy", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413, got %d", rec.Code)
+	}
+	if len(*received) != 0 {
+		t.Fatalf("tool received %d requests, expected 0", len(*received))
+	}
+}
+
+// A body that fails mid-read must be blocked, not forwarded.
+type failingReader struct{}
+
+func (failingReader) Read(p []byte) (int, error) {
+	return 0, io.ErrUnexpectedEOF
+}
+
+func TestReadErrorIsBlocked(t *testing.T) {
+	tool, received := newFakeTool(t)
+	h := NewHandler(tool.URL)
+
+	req := httptest.NewRequest(http.MethodPost, "/proxy", failingReader{})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code == http.StatusOK {
+		t.Fatalf("expected a non-200 status, got %d", rec.Code)
+	}
+	if len(*received) != 0 {
+		t.Fatalf("tool received %d requests, expected 0", len(*received))
+	}
+}
