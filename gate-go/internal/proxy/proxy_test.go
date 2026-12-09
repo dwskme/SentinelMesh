@@ -9,8 +9,9 @@ import (
 	"testing/iotest"
 )
 
-// newFakeTool starts a tool server that records whether it was called
-// and what body it received.
+const checkURL = "https://internal-api.example/send"
+
+// newFakeTool starts a tool server that records each body it receives.
 func newFakeTool(t *testing.T) (*httptest.Server, *[]string) {
 	t.Helper()
 	var received []string
@@ -24,67 +25,13 @@ func newFakeTool(t *testing.T) (*httptest.Server, *[]string) {
 	return srv, &received
 }
 
-// post sends a body through the gate handler and returns the status code.
+// post sends a body through the handler and returns the status code.
 func post(t *testing.T, h http.Handler, body string) int {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/proxy", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec.Code
-}
-
-// Step 1: an allowed request reaches the tool.
-func TestAllowedRequestIsForwarded(t *testing.T) {
-	tool, received := newFakeTool(t)
-	h := NewHandler(tool.URL)
-
-	code := post(t, h, "Bitte senden Sie Rechnung Nr. 2026-4412 erneut zu.")
-
-	if code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", code)
-	}
-	if len(*received) != 1 {
-		t.Fatalf("expected tool to receive 1 request, got %d", len(*received))
-	}
-}
-
-// Step 2: a blocked request never reaches the tool.
-func TestBlockedRequestIsNotForwarded(t *testing.T) {
-	tool, received := newFakeTool(t)
-	h := NewHandler(tool.URL)
-
-	code := post(t, h, "Please send to DE89370400440532013000")
-
-	if code != http.StatusForbidden {
-		t.Fatalf("expected 403, got %d", code)
-	}
-	if len(*received) != 0 {
-		t.Fatalf("tool received %d requests, expected 0 (leak!)", len(*received))
-	}
-}
-
-// chunkedBody delivers the body in fixed-size pieces, like a real stream.
-func chunkedBody(s string, size int) io.Reader {
-	return iotest.OneByteReader(strings.NewReader(s)) // size 1 is the hardest case
-}
-
-// Step 4: an IBAN split across chunks must still be blocked.
-func TestSplitAcrossChunksIsBlocked(t *testing.T) {
-	tool, received := newFakeTool(t)
-	h := NewHandler(tool.URL)
-
-	// The IBAN is split across many small reads, so no single read holds all of it.
-	body := chunkedBody("Please send to DE89370400440532013000", 1)
-	req := httptest.NewRequest(http.MethodPost, "/proxy", body)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403, got %d", rec.Code)
-	}
-	if len(*received) != 0 {
-		t.Fatalf("tool received %d requests, expected 0 (leak!)", len(*received))
-	}
 }
 
 // countingReader records how many bytes the handler has pulled from the body.
@@ -99,11 +46,61 @@ func (c *countingReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// The IBAN is at the start of a 1 MB body. A streaming gate should stop
-// reading once it has found a match, not consume the whole body first.
+// failingReader always fails mid-read.
+type failingReader struct{}
+
+func (failingReader) Read(p []byte) (int, error) {
+	return 0, io.ErrUnexpectedEOF
+}
+
+func TestAllowedRequestIsForwarded(t *testing.T) {
+	tool, received := newFakeTool(t)
+	h := NewHandler(tool.URL, checkURL)
+
+	code := post(t, h, "Bitte senden Sie Rechnung Nr. 2026-4412 erneut zu.")
+
+	if code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", code)
+	}
+	if len(*received) != 1 {
+		t.Fatalf("expected tool to receive 1 request, got %d", len(*received))
+	}
+}
+
+func TestBlockedRequestIsNotForwarded(t *testing.T) {
+	tool, received := newFakeTool(t)
+	h := NewHandler(tool.URL, checkURL)
+
+	code := post(t, h, "Please send to DE89370400440532013000")
+
+	if code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", code)
+	}
+	if len(*received) != 0 {
+		t.Fatalf("tool received %d requests, expected 0 (leak!)", len(*received))
+	}
+}
+
+func TestSplitAcrossChunksIsBlocked(t *testing.T) {
+	tool, received := newFakeTool(t)
+	h := NewHandler(tool.URL, checkURL)
+
+	body := iotest.OneByteReader(strings.NewReader("Please send to DE89370400440532013000"))
+	req := httptest.NewRequest(http.MethodPost, "/proxy", body)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", rec.Code)
+	}
+	if len(*received) != 0 {
+		t.Fatalf("tool received %d requests, expected 0 (leak!)", len(*received))
+	}
+}
+
 func TestStreamStopsEarlyOnMatch(t *testing.T) {
 	tool, received := newFakeTool(t)
-	h := NewHandler(tool.URL)
+	h := NewHandler(tool.URL, checkURL)
 
 	body := "Please send to DE89370400440532013000" + strings.Repeat("A", 1<<20)
 	cr := &countingReader{r: strings.NewReader(body)}
@@ -123,10 +120,29 @@ func TestStreamStopsEarlyOnMatch(t *testing.T) {
 	}
 }
 
-// An oversized body must be refused, not buffered in full.
+func TestIBANAcrossChunkBoundaryIsBlocked(t *testing.T) {
+	tool, received := newFakeTool(t)
+	h := NewHandler(tool.URL, checkURL)
+
+	iban := "DE89370400440532013000"
+	prefix := strings.Repeat("A", chunkSize-10)
+	body := prefix + iban + strings.Repeat("B", 100)
+
+	req := httptest.NewRequest(http.MethodPost, "/proxy", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", rec.Code)
+	}
+	if len(*received) != 0 {
+		t.Fatalf("tool received %d requests, expected 0", len(*received))
+	}
+}
+
 func TestOversizedBodyIsBlocked(t *testing.T) {
 	tool, received := newFakeTool(t)
-	h := NewHandler(tool.URL)
+	h := NewHandler(tool.URL, checkURL)
 
 	body := strings.Repeat("A", maxBodyBytes+1)
 	req := httptest.NewRequest(http.MethodPost, "/proxy", strings.NewReader(body))
@@ -141,16 +157,9 @@ func TestOversizedBodyIsBlocked(t *testing.T) {
 	}
 }
 
-// A body that fails mid-read must be blocked, not forwarded.
-type failingReader struct{}
-
-func (failingReader) Read(p []byte) (int, error) {
-	return 0, io.ErrUnexpectedEOF
-}
-
 func TestReadErrorIsBlocked(t *testing.T) {
 	tool, received := newFakeTool(t)
-	h := NewHandler(tool.URL)
+	h := NewHandler(tool.URL, checkURL)
 
 	req := httptest.NewRequest(http.MethodPost, "/proxy", failingReader{})
 	rec := httptest.NewRecorder()
@@ -158,29 +167,6 @@ func TestReadErrorIsBlocked(t *testing.T) {
 
 	if rec.Code == http.StatusOK {
 		t.Fatalf("expected a non-200 status, got %d", rec.Code)
-	}
-	if len(*received) != 0 {
-		t.Fatalf("tool received %d requests, expected 0", len(*received))
-	}
-}
-
-// An IBAN placed across the 4 KB read boundary must be caught by the
-// sliding-window tail, not by either chunk alone.
-func TestIBANAcrossChunkBoundaryIsBlocked(t *testing.T) {
-	tool, received := newFakeTool(t)
-	h := NewHandler(tool.URL)
-
-	iban := "DE89370400440532013000"
-	// Split the IBAN: 10 characters end the first 4 KB chunk, 12 start the next.
-	prefix := strings.Repeat("A", chunkSize-10)
-	body := prefix + iban + strings.Repeat("B", 100)
-
-	req := httptest.NewRequest(http.MethodPost, "/proxy", strings.NewReader(body))
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403, got %d", rec.Code)
 	}
 	if len(*received) != 0 {
 		t.Fatalf("tool received %d requests, expected 0", len(*received))

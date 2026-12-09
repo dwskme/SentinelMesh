@@ -20,9 +20,10 @@ const (
 var errTooLarge = errors.New("body too large")
 
 // scanStream reads r in chunks and checks a sliding window of
-// (previous tail + current chunk). It stops at the first match, and
-// refuses bodies larger than maxBodyBytes.
-func scanStream(r io.Reader) (buf []byte, blocked bool, reason string, err error) {
+// (previous tail + current chunk) against the gate. It stops at the first
+// match and refuses bodies larger than maxBodyBytes.
+// checkURL is the destination the policy judges.
+func scanStream(r io.Reader, checkURL string) (buf []byte, blocked bool, reason string, err error) {
 	var tail []byte
 	chunk := make([]byte, chunkSize)
 	for {
@@ -33,7 +34,7 @@ func scanStream(r io.Reader) (buf []byte, blocked bool, reason string, err error
 			}
 			buf = append(buf, chunk[:n]...)
 			window := append(append([]byte{}, tail...), chunk[:n]...)
-			res := gate.Check(gate.Request{Body: string(window)})
+			res := gate.Check(gate.Request{URL: checkURL, Body: string(window)})
 			if res.Decision != "ALLOW" {
 				return buf, true, res.Reason, nil
 			}
@@ -52,10 +53,11 @@ func scanStream(r io.Reader) (buf []byte, blocked bool, reason string, err error
 	}
 }
 
-// NewHandler returns an HTTP handler that streams the request body through
-// the gate and forwards allowed requests to toolURL.
-// Oversized bodies get 413, read errors get 400, and blocked requests get 403.
-func NewHandler(toolURL string) http.Handler {
+// NewHandler streams the request body through the gate and forwards allowed
+// requests to toolURL. checkURL is the destination the policy judges; in
+// production both are the same. Oversized bodies get 413, read errors get
+// 400, and blocked requests get 403.
+func NewHandler(toolURL, checkURL string) http.Handler {
 	target, err := url.Parse(toolURL)
 	if err != nil {
 		panic(err)
@@ -63,7 +65,7 @@ func NewHandler(toolURL string) http.Handler {
 	rp := httputil.NewSingleHostReverseProxy(target)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		buf, blocked, reason, err := scanStream(r.Body)
+		buf, blocked, reason, err := scanStream(r.Body, checkURL)
 		if err == errTooLarge {
 			http.Error(w, "body too large", http.StatusRequestEntityTooLarge)
 			return
