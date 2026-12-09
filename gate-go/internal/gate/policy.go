@@ -3,6 +3,7 @@ package gate
 import (
 	"context"
 	"os"
+	"sync"
 
 	"github.com/open-policy-agent/opa/rego"
 )
@@ -12,14 +13,26 @@ func policyDir() string {
 	return os.Getenv("SENTINEL_POLICY_DIR")
 }
 
-var policyQuery = rego.New(
-	rego.Query("data.sentinelmesh.gate.decision"),
-	rego.Load([]string{policyDir()}, nil),
+var (
+	policyOnce     sync.Once
+	preparedPolicy rego.PreparedEvalQuery
+	policyErr      error
 )
+
+func getPreparedPolicy() (rego.PreparedEvalQuery, error) {
+	policyOnce.Do(func() {
+		r := rego.New(
+			rego.Query("data.sentinelmesh.gate.decision"),
+			rego.Load([]string{policyDir()}, nil),
+		)
+		preparedPolicy, policyErr = r.PrepareForEval(context.Background())
+	})
+	return preparedPolicy, policyErr
+}
 
 // policyDecision asks OPA for ALLOW, HOLD, or BLOCK for a tool and host.
 func policyDecision(tool, host string) (string, error) {
-	pq, err := policyQuery.PrepareForEval(context.Background())
+	pq, err := getPreparedPolicy()
 	if err != nil {
 		return "BLOCK", err
 	}

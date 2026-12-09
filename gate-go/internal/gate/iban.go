@@ -15,18 +15,23 @@ var ibanLengths = map[string]int{
 	"CH": 21, "NL": 18, "ES": 24, "IT": 27,
 }
 
-// b64Run: a run of 16+ Base64 characters. Case-sensitive, so it runs on the raw body.
-var b64Run = regexp.MustCompile(`[A-Za-z0-9+/]{16,}={0,2}`)
+// b64Run: a run of 16+ Base64 characters (standard or URL-safe). Case-sensitive, so it runs on the raw body.
+var b64Run = regexp.MustCompile(`[A-Za-z0-9+/_-]{16,}={0,2}`)
 
 // hexRun: 8+ hex byte pairs, optionally separated by single spaces.
 var hexRun = regexp.MustCompile(`(?:[0-9A-Fa-f]{2}(?: [0-9A-Fa-f]{2}){7,}|(?:[0-9A-Fa-f]{2}){8,})`)
 
 // decodeBase64Runs finds Base64-looking runs, decodes them, and returns the text.
-// Runs that aren't valid Base64 are skipped.
+// Supports padded, unpadded, and URL-safe Base64. Runs that aren't valid Base64 are skipped.
 func decodeBase64Runs(s string) []string {
 	var out []string
 	for _, run := range b64Run.FindAllString(s, -1) {
-		if b, err := base64.StdEncoding.DecodeString(run); err == nil {
+		trimmed := strings.TrimRight(run, "=")
+		if b, err := base64.RawStdEncoding.DecodeString(trimmed); err == nil {
+			out = append(out, string(b))
+			continue
+		}
+		if b, err := base64.RawURLEncoding.DecodeString(trimmed); err == nil {
 			out = append(out, string(b))
 		}
 	}

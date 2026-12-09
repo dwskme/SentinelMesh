@@ -36,7 +36,7 @@ func normalize(s string) string {
 	s = norm.NFKC.String(s)
 	var b strings.Builder
 	for _, r := range s {
-		if unicode.Is(unicode.Cf, r) || r == ' ' || r == '-' {
+		if unicode.Is(unicode.Cf, r) || unicode.IsSpace(r) || r == '-' {
 			continue
 		}
 		r = unicode.ToUpper(r)
