@@ -8,12 +8,8 @@ import (
 )
 
 // policyDir returns the folder holding the .rego files.
-// Set SENTINEL_POLICY_DIR to override; otherwise use the project root.
 func policyDir() string {
-	if d := os.Getenv("SENTINEL_POLICY_DIR"); d != "" {
-		return d
-	}
-	return "../../../policies"
+	return os.Getenv("SENTINEL_POLICY_DIR")
 }
 
 var policyQuery = rego.New(
