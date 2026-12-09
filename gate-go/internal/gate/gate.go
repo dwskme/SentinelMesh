@@ -1,6 +1,12 @@
 package gate
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
+	// or other subpackages as needed
+)
 
 type Request struct {
 	Tool string
@@ -13,11 +19,32 @@ type Result struct {
 	Reason   string
 }
 
-// normalize removes spaces and dashes and uppercases the text,
-// so "de89 3704-0044..." matches the same as "DE89370400440...".
+// confusables maps Cyrillic and Greek letters that look like Latin capitals
+// to the Latin letter. Applied after uppercasing.
+var confusables = map[rune]rune{
+	'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H',
+	'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'Х': 'X', 'У': 'Y',
+	'Α': 'A', 'Β': 'B', 'Ε': 'E', 'Ζ': 'Z', 'Η': 'H', 'Ι': 'I',
+	'Κ': 'K', 'Μ': 'M', 'Ν': 'N', 'Ο': 'O', 'Ρ': 'P', 'Τ': 'T',
+	'Χ': 'X', 'Υ': 'Y',
+}
+
+// normalize folds fullwidth and compatibility forms (NFKC), drops zero-width
+// characters, removes spaces and dashes, uppercases, and maps confusables.
 func normalize(s string) string {
-	r := strings.NewReplacer(" ", "", "-", "")
-	return strings.ToUpper(r.Replace(s))
+	s = norm.NFKC.String(s)
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.Is(unicode.Cf, r) || r == ' ' || r == '-' {
+			continue
+		}
+		r = unicode.ToUpper(r)
+		if mapped, ok := confusables[r]; ok {
+			r = mapped
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // Check returns BLOCK if the body contains a valid IBAN, otherwise ALLOW.

@@ -39,3 +39,7 @@ func TestNormalGermanSentenceIsAllowed(t *testing.T) {
 func TestEmptyBodyIsAllowed(t *testing.T) {
 	check(t, "", "ALLOW")
 }
+func TestCyrillicHomoglyphIBANIsBlocked(t *testing.T) {
+	// The E in DE is Cyrillic Е (U+0415), not Latin E.
+	check(t, "Send to DЕ89370400440532013000", "BLOCK")
+}
