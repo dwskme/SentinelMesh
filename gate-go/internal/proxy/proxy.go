@@ -24,6 +24,9 @@ var errTooLarge = errors.New("body too large")
 // match and refuses bodies larger than maxBodyBytes.
 // checkURL is the destination the policy judges.
 func scanStream(r io.Reader, checkURL string) (buf []byte, blocked bool, reason string, err error) {
+	if res := gate.Check(gate.Request{URL: checkURL}); res.Decision != "ALLOW" {
+		return nil, true, res.Reason, nil
+	}
 	var tail []byte
 	chunk := make([]byte, chunkSize)
 	for {
