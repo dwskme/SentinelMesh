@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 // newFakeTool starts a tool server that records whether it was called
@@ -56,6 +57,30 @@ func TestBlockedRequestIsNotForwarded(t *testing.T) {
 
 	if code != http.StatusForbidden {
 		t.Fatalf("expected 403, got %d", code)
+	}
+	if len(*received) != 0 {
+		t.Fatalf("tool received %d requests, expected 0 (leak!)", len(*received))
+	}
+}
+
+// chunkedBody delivers the body in fixed-size pieces, like a real stream.
+func chunkedBody(s string, size int) io.Reader {
+	return iotest.OneByteReader(strings.NewReader(s)) // size 1 is the hardest case
+}
+
+// Step 4: an IBAN split across chunks must still be blocked.
+func TestSplitAcrossChunksIsBlocked(t *testing.T) {
+	tool, received := newFakeTool(t)
+	h := NewHandler(tool.URL)
+
+	// The IBAN is split across many small reads, so no single read holds all of it.
+	body := chunkedBody("Please send to DE89370400440532013000", 1)
+	req := httptest.NewRequest(http.MethodPost, "/proxy", body)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", rec.Code)
 	}
 	if len(*received) != 0 {
 		t.Fatalf("tool received %d requests, expected 0 (leak!)", len(*received))
