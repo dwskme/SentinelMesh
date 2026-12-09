@@ -163,3 +163,26 @@ func TestReadErrorIsBlocked(t *testing.T) {
 		t.Fatalf("tool received %d requests, expected 0", len(*received))
 	}
 }
+
+// An IBAN placed across the 4 KB read boundary must be caught by the
+// sliding-window tail, not by either chunk alone.
+func TestIBANAcrossChunkBoundaryIsBlocked(t *testing.T) {
+	tool, received := newFakeTool(t)
+	h := NewHandler(tool.URL)
+
+	iban := "DE89370400440532013000"
+	// Split the IBAN: 10 characters end the first 4 KB chunk, 12 start the next.
+	prefix := strings.Repeat("A", chunkSize-10)
+	body := prefix + iban + strings.Repeat("B", 100)
+
+	req := httptest.NewRequest(http.MethodPost, "/proxy", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", rec.Code)
+	}
+	if len(*received) != 0 {
+		t.Fatalf("tool received %d requests, expected 0", len(*received))
+	}
+}
