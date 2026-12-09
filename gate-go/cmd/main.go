@@ -4,17 +4,22 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+
 	"sentinelmesh/gate-go/internal/gate"
 )
 
 type wireRequest struct {
-	Tool string `json:tool`
-	URL  string `json:url`
-	Body string `json:body`
+	Tool string `json:"tool"`
+	URL  string `json:"url"`
+	Body string `json:"body"`
 }
 
 func main() {
 	http.HandleFunc("/check", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "use POST", http.StatusMethodNotAllowed)
+			return
+		}
 		var in wireRequest
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			http.Error(w, "bad json", http.StatusBadRequest)
