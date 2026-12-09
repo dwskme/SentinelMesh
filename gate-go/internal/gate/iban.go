@@ -1,12 +1,47 @@
 package gate
 
-import "github.com/go-pascal/iban"
+import (
+	"encoding/base64"
+	"encoding/hex"
+	"regexp"
 
-// ibanLengths holds the fixed IBAN length per country (subset).
-// Add a country here before we expect to detect its IBANs.
+	"github.com/go-pascal/iban"
+)
+
+// ibanLengths: fixed IBAN length per country (subset). Add countries as needed.
 var ibanLengths = map[string]int{
 	"DE": 22, "GB": 22, "FR": 27, "AT": 20,
 	"CH": 21, "NL": 18, "ES": 24, "IT": 27,
+}
+
+// b64Run: a run of 16+ Base64 characters. Case-sensitive, so it runs on the raw body.
+var b64Run = regexp.MustCompile(`[A-Za-z0-9+/]{16,}={0,2}`)
+
+// hexRun: an even-length run of 16+ hex digits (8+ bytes).
+var hexRun = regexp.MustCompile(`(?:[0-9A-Fa-f]{2}){8,}`)
+
+// decodeBase64Runs finds Base64-looking runs, decodes them, and returns the text.
+// Runs that aren't valid Base64 are skipped.
+func decodeBase64Runs(s string) []string {
+	var out []string
+	for _, run := range b64Run.FindAllString(s, -1) {
+		if b, err := base64.StdEncoding.DecodeString(run); err == nil {
+			out = append(out, string(b))
+		}
+	}
+	return out
+}
+
+// decodeHexRuns finds hex-looking runs, decodes them, and returns the text.
+// Runs that aren't valid hex are skipped.
+func decodeHexRuns(s string) []string {
+	var out []string
+	for _, run := range hexRun.FindAllString(s, -1) {
+		if b, err := hex.DecodeString(run); err == nil {
+			out = append(out, string(b))
+		}
+	}
+	return out
 }
 
 // validIBAN asks the library whether a string is a correct IBAN.

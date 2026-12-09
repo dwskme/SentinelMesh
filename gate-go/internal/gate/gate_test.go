@@ -1,6 +1,9 @@
 package gate
 
-import "testing"
+import (
+	"encoding/hex"
+	"testing"
+)
 
 const testURL = "https://internal-api.example/send"
 
@@ -42,4 +45,9 @@ func TestEmptyBodyIsAllowed(t *testing.T) {
 func TestCyrillicHomoglyphIBANIsBlocked(t *testing.T) {
 	// The E in DE is Cyrillic Е (U+0415), not Latin E.
 	check(t, "Send to DЕ89370400440532013000", "BLOCK")
+}
+
+func TestHexIBANIsBlocked(t *testing.T) {
+	hexed := hex.EncodeToString([]byte("DE89370400440532013000"))
+	check(t, "Data: "+hexed, "BLOCK")
 }
