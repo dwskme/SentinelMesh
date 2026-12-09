@@ -34,7 +34,11 @@ type Log struct {
 // Open opens (or creates) the audit file and resumes the chain from its last hash.
 func Open(path string) (*Log, error) {
 	last := genesis
-	if data, err := os.ReadFile(path); err == nil {
+	data, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	if err == nil {
 		sc := bufio.NewScanner(bytes.NewReader(data))
 		for sc.Scan() {
 			var e Entry
@@ -42,6 +46,9 @@ func Open(path string) (*Log, error) {
 				return nil, err
 			}
 			last = e.Hash
+		}
+		if err := sc.Err(); err != nil {
+			return nil, err
 		}
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
@@ -104,9 +111,10 @@ func Verify(path string) error {
 	return sc.Err()
 }
 
-// computeHash hashes the entry's content, excluding Hash itself.
+// computeHash hashes the entry's content as canonical JSON, excluding Hash itself.
 func computeHash(e Entry) string {
-	h := sha256.New()
-	fmt.Fprintf(h, "%s|%s|%s|%s|%s", e.Prev, e.Decision, e.Reason, e.Tool, e.Host)
-	return hex.EncodeToString(h.Sum(nil))
+	e.Hash = ""
+	payload, _ := json.Marshal(e)
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:])
 }
