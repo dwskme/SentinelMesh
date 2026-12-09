@@ -1,5 +1,0 @@
-flowchart LR
-    G["Genesis Hash<br/>0000...0000"] --> E1["Event #1: read_crm_ticket<br/>H1 = SHA256(G + E1)"]
-    E1 --> E2["Event #2: BLOCKED IBAN<br/>H2 = SHA256(H1 + E2)"]
-    E2 --> E3["Event #3: BLOCKED Webhook<br/>H3 = SHA256(H2 + E3)"]
-    E2 -. "If attacker edits Event #2" .-> Fail["H2 changes -> H3 mismatch!<br/>sentinel-verify FAILS"]
