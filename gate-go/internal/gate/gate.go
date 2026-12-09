@@ -64,9 +64,20 @@ func candidates(body string) []string {
 	return out
 }
 
-// Check returns BLOCK if any candidate text contains a valid IBAN or a
-// Steuernummer, otherwise ALLOW.
+// Check returns BLOCK if the policy denies the destination, or if the body
+// contains an IBAN or Steuernummer. Otherwise ALLOW.
 func Check(req Request) Result {
+	u, err := url.Parse(req.URL)
+	if err != nil {
+		return Result{Decision: "BLOCK", Reason: "bad_url"}
+	}
+	decision, err := policyDecision(req.Tool, u.Hostname())
+	if err != nil {
+		return Result{Decision: "BLOCK", Reason: "policy_error"}
+	}
+	if decision != "ALLOW" {
+		return Result{Decision: decision, Reason: "policy_" + decision}
+	}
 	for _, text := range candidates(req.Body) {
 		if len(findValidIBANs(text)) > 0 {
 			return Result{Decision: "BLOCK", Reason: "iban_in_body"}

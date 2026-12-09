@@ -4,6 +4,7 @@ go 1.27.4
 
 require (
 	github.com/go-pascal/iban v0.0.0-20241112083453-0f5c4ae9807d
+	github.com/open-policy-agent/opa v1.23.1
 	golang.org/x/text v0.44.0
 )
 
@@ -21,7 +22,6 @@ require (
 	github.com/lestrrat-go/httprc/v3 v3.0.6 // indirect
 	github.com/lestrrat-go/jwx/v3 v3.4.0 // indirect
 	github.com/lestrrat-go/option/v2 v2.0.0 // indirect
-	github.com/open-policy-agent/opa v1.23.1 // indirect
 	github.com/segmentio/asm v1.2.1 // indirect
 	github.com/sirupsen/logrus v1.10.2 // indirect
 	github.com/valyala/fastjson v1.6.10 // indirect

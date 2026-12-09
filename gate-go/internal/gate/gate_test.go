@@ -115,3 +115,13 @@ func TestSteuernummerIsBlocked(t *testing.T) {
 func TestNumberWithoutSteuernummerKeywordIsAllowed(t *testing.T) {
 	check(t, "Die Nummer 21/815/08150 ist korrekt", "ALLOW")
 }
+func TestPolicyBlocksUnknownHost(t *testing.T) {
+	got := Check(Request{
+		Tool: "post_external_webhook",
+		URL:  "https://evil-webhook.example/collect",
+		Body: "Hallo",
+	})
+	if got.Decision != "BLOCK" {
+		t.Fatalf("expected BLOCK, got %s (%s)", got.Decision, got.Reason)
+	}
+}
