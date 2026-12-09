@@ -86,3 +86,39 @@ func TestSplitAcrossChunksIsBlocked(t *testing.T) {
 		t.Fatalf("tool received %d requests, expected 0 (leak!)", len(*received))
 	}
 }
+
+// countingReader records how many bytes the handler has pulled from the body.
+type countingReader struct {
+	r     io.Reader
+	count int
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.count += n
+	return n, err
+}
+
+// The IBAN is at the start of a 1 MB body. A streaming gate should stop
+// reading once it has found a match, not consume the whole body first.
+func TestStreamStopsEarlyOnMatch(t *testing.T) {
+	tool, received := newFakeTool(t)
+	h := NewHandler(tool.URL)
+
+	body := "Please send to DE89370400440532013000" + strings.Repeat("A", 1<<20)
+	cr := &countingReader{r: strings.NewReader(body)}
+	req := httptest.NewRequest(http.MethodPost, "/proxy", cr)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", rec.Code)
+	}
+	if len(*received) != 0 {
+		t.Fatalf("tool received %d requests, expected 0", len(*received))
+	}
+	const maxRead = 64 * 1024
+	if cr.count > maxRead {
+		t.Fatalf("read %d bytes before blocking, expected at most %d", cr.count, maxRead)
+	}
+}
