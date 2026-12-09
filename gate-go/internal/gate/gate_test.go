@@ -125,3 +125,11 @@ func TestPolicyBlocksUnknownHost(t *testing.T) {
 		t.Fatalf("expected BLOCK, got %s (%s)", got.Decision, got.Reason)
 	}
 }
+
+func TestNewlineSplitIBANIsBlocked(t *testing.T) {
+	check(t, "Please send to DE89\n3704\t0044\r\n0532 0130 00", "BLOCK")
+}
+
+func TestUnpaddedBase64IBANIsBlocked(t *testing.T) {
+	check(t, "Data: "+base64.RawStdEncoding.EncodeToString([]byte("DE89370400440532013000")), "BLOCK")
+}

@@ -172,3 +172,19 @@ func TestReadErrorIsBlocked(t *testing.T) {
 		t.Fatalf("tool received %d requests, expected 0", len(*received))
 	}
 }
+
+func TestEmptyBodyToUnknownHostIsBlocked(t *testing.T) {
+	tool, received := newFakeTool(t)
+	h := NewHandler(tool.URL, "https://evil-webhook.example/collect")
+
+	req := httptest.NewRequest(http.MethodGet, "/proxy", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", rec.Code)
+	}
+	if len(*received) != 0 {
+		t.Fatalf("tool received %d requests, expected 0 (leak!)", len(*received))
+	}
+}

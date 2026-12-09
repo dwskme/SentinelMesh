@@ -48,3 +48,54 @@ func TestEditedEntryFailsVerify(t *testing.T) {
 		t.Fatal("expected Verify to fail after tampering, got nil")
 	}
 }
+
+func TestComputeHashNoDelimiterCollision(t *testing.T) {
+	a := Entry{Prev: genesis, Decision: "BLOCK", Reason: "a|b", Tool: "c", Host: "internal-api.example"}
+	b := Entry{Prev: genesis, Decision: "BLOCK", Reason: "a", Tool: "b|c", Host: "internal-api.example"}
+	if computeHash(a) == computeHash(b) {
+		t.Fatal("distinct entries with '|' in fields produced identical hashes")
+	}
+}
+
+func TestOpenFailsOnUnreadableFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	if err := os.WriteFile(path, []byte("existing\n"), 0o200); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+
+	if log, err := Open(path); err == nil {
+		log.Close()
+		t.Fatal("expected Open to fail on unreadable existing file, got nil")
+	}
+}
+
+func TestOpenReopenContinuesChain(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+
+	log1, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := log1.Append("ALLOW", "no_rule_matched", "send_message", "internal-api.example"); err != nil {
+		t.Fatal(err)
+	}
+	if err := log1.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	log2, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := log2.Append("BLOCK", "iban_in_body", "send_message", "internal-api.example"); err != nil {
+		t.Fatal(err)
+	}
+	if err := log2.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Verify(path); err != nil {
+		t.Fatalf("expected reopened chain to verify, got %v", err)
+	}
+}
