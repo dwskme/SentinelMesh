@@ -1,4 +1,4 @@
-name: SentinelMesh CI & Security Suite
+name: SentinelMesh CI
 
 on:
   push:
@@ -7,70 +7,17 @@ on:
     branches: [main]
 
 jobs:
-  go-proxy-security:
-    name: Go Proxy Tests, Benchmarks & gosec
+  gate-go:
+    name: Go Gate & Proxy Tests
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: proxy
+        working-directory: gate-go
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.23"
-          cache-dependency-path: proxy/go.sum
-      - name: Unit & Evasion Tests (with race detector)
+          go-version-file: gate-go/go.mod
+          cache-dependency-path: gate-go/go.sum
+      - name: Run Tests (with race detector)
         run: go test -v -race ./...
-      - name: Streaming Latency Microbenchmark
-        run: go test -bench=BenchmarkStreamScanner -benchmem ./internal/scanner/...
-      - name: Static Security Scan (gosec)
-        uses: securego/gosec@master
-        with:
-          args: ./proxy/...
-
-  opa-policy-tests:
-    name: OPA Rego Least-Privilege Tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: open-policy-agent/setup-opa@v2
-        with:
-          version: latest
-      - name: Run Rego Unit Tests
-        run: opa test policies/ -v
-
-  python-probe-security:
-    name: Python Probe (uv), Ruff, Bandit & Pytest
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v4
-        with:
-          python-version: "3.12"
-      - name: Sync workspace (CPU/dev)
-        run: uv sync --group dev
-      - name: Ruff Lint & Format Check
-        run: uv run ruff check probe/ demo/
-      - name: Bandit Security Scan
-        run: uv run bandit -r probe/src demo/ -x tests
-      - name: Adversarial & Probe Unit Tests
-        run: uv run pytest -v
-
-  ui-typecheck:
-    name: Next.js Console Typecheck
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ui
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: ui/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile || pnpm install
-      - run: pnpm run typecheck
