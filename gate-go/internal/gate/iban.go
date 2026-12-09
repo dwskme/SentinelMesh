@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"regexp"
+	"strings"
 
 	"github.com/go-pascal/iban"
 )
@@ -17,8 +18,8 @@ var ibanLengths = map[string]int{
 // b64Run: a run of 16+ Base64 characters. Case-sensitive, so it runs on the raw body.
 var b64Run = regexp.MustCompile(`[A-Za-z0-9+/]{16,}={0,2}`)
 
-// hexRun: an even-length run of 16+ hex digits (8+ bytes).
-var hexRun = regexp.MustCompile(`(?:[0-9A-Fa-f]{2}){8,}`)
+// hexRun: 8+ hex byte pairs, optionally separated by single spaces.
+var hexRun = regexp.MustCompile(`(?:[0-9A-Fa-f]{2}(?: [0-9A-Fa-f]{2}){7,}|(?:[0-9A-Fa-f]{2}){8,})`)
 
 // decodeBase64Runs finds Base64-looking runs, decodes them, and returns the text.
 // Runs that aren't valid Base64 are skipped.
@@ -32,12 +33,27 @@ func decodeBase64Runs(s string) []string {
 	return out
 }
 
-// decodeHexRuns finds hex-looking runs, decodes them, and returns the text.
-// Runs that aren't valid hex are skipped.
+// decodeBase64Deep decodes Base64 recursively, up to depth levels,
+// so double-encoded payloads are also found.
+func decodeBase64Deep(s string, depth int) []string {
+	if depth == 0 {
+		return nil
+	}
+	var out []string
+	for _, d := range decodeBase64Runs(s) {
+		out = append(out, d)
+		out = append(out, decodeBase64Deep(d, depth-1)...)
+	}
+	return out
+}
+
+// decodeHexRuns finds hex-looking runs, strips spaces, decodes them,
+// and returns the text. Runs that aren't valid hex are skipped.
 func decodeHexRuns(s string) []string {
 	var out []string
 	for _, run := range hexRun.FindAllString(s, -1) {
-		if b, err := hex.DecodeString(run); err == nil {
+		clean := strings.ReplaceAll(run, " ", "")
+		if b, err := hex.DecodeString(clean); err == nil {
 			out = append(out, string(b))
 		}
 	}

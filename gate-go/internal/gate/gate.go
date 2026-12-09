@@ -1,11 +1,11 @@
 package gate
 
 import (
+	"net/url"
 	"strings"
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
-	// or other subpackages as needed
 )
 
 type Request struct {
@@ -48,21 +48,24 @@ func normalize(s string) string {
 	return b.String()
 }
 
-// candidates returns the normalized body plus every normalized
-// Base64-decoded and hex-decoded run found in the raw body.
+// candidates returns the normalized body plus every normalized variant
+// produced by decoding: Base64 (up to 3 levels), hex, and percent-encoding.
 func candidates(body string) []string {
 	out := []string{normalize(body)}
-	for _, d := range decodeBase64Runs(body) {
+	for _, d := range decodeBase64Deep(body, 3) {
 		out = append(out, normalize(d))
 	}
 	for _, d := range decodeHexRuns(body) {
 		out = append(out, normalize(d))
 	}
+	if d, err := url.PathUnescape(body); err == nil {
+		out = append(out, normalize(d))
+	}
 	return out
 }
 
-// Check returns BLOCK if any candidate text (raw, Base64-decoded, or
-// hex-decoded) contains a valid IBAN, otherwise ALLOW.
+// Check returns BLOCK if any candidate text contains a valid IBAN,
+// otherwise ALLOW.
 func Check(req Request) Result {
 	for _, text := range candidates(req.Body) {
 		if len(findValidIBANs(text)) > 0 {
@@ -71,5 +74,3 @@ func Check(req Request) Result {
 	}
 	return Result{Decision: "ALLOW", Reason: "no_rule_matched"}
 }
-
-// or other subpackages as needed
