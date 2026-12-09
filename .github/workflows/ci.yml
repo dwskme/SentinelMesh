@@ -20,4 +20,6 @@ jobs:
           go-version-file: gate-go/go.mod
           cache-dependency-path: gate-go/go.sum
       - name: Run Tests (with race detector)
+        env:
+          SENTINEL_POLICY_DIR: ${{ github.workspace }}/policies
         run: go test -v -race ./...
