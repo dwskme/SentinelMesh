@@ -64,12 +64,15 @@ func candidates(body string) []string {
 	return out
 }
 
-// Check returns BLOCK if any candidate text contains a valid IBAN,
-// otherwise ALLOW.
+// Check returns BLOCK if any candidate text contains a valid IBAN or a
+// Steuernummer, otherwise ALLOW.
 func Check(req Request) Result {
 	for _, text := range candidates(req.Body) {
 		if len(findValidIBANs(text)) > 0 {
 			return Result{Decision: "BLOCK", Reason: "iban_in_body"}
+		}
+		if len(findTaxIDs(text)) > 0 {
+			return Result{Decision: "BLOCK", Reason: "tax_id_in_body"}
 		}
 	}
 	return Result{Decision: "ALLOW", Reason: "no_rule_matched"}

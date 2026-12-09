@@ -108,3 +108,10 @@ func FuzzCheckNoPanic(f *testing.F) {
 		Check(Request{Tool: "send_message", URL: testURL, Body: body})
 	})
 }
+func TestSteuernummerIsBlocked(t *testing.T) {
+	check(t, "Meine Steuernummer ist 21/815/08150 bitte prüfen", "BLOCK")
+}
+
+func TestNumberWithoutSteuernummerKeywordIsAllowed(t *testing.T) {
+	check(t, "Die Nummer 21/815/08150 ist korrekt", "ALLOW")
+}
